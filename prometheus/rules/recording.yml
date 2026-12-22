@@ -1,0 +1,11 @@
+groups:
+  - name: node-recording
+    rules:
+      - record: node:cpu_utilisation:ratio_rate5m
+        expr: 1 - avg by (node, role) (rate(node_cpu_seconds_total{mode="idle"}[5m]))
+      - record: node:memory_utilisation:ratio
+        expr: 1 - node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes
+      - record: node:filesystem_utilisation:ratio
+        expr: >
+          1 - node_filesystem_avail_bytes{fstype!~"tmpfs|squashfs|overlay|ramfs|vfat"}
+            / node_filesystem_size_bytes{fstype!~"tmpfs|squashfs|overlay|ramfs|vfat"}

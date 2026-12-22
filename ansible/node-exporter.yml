@@ -1,0 +1,43 @@
+---
+- name: Install Node Exporter and expose it to Prometheus only
+  hosts: all
+  become: true
+  vars:
+    ansible_user: opsadmin
+    prometheus_address: "{{ hostvars[groups['monitoring'][0]].ansible_host }}"
+  handlers:
+    - name: Restart Node Exporter
+      ansible.builtin.systemd_service:
+        name: prometheus-node-exporter
+        state: restarted
+  tasks:
+    - name: Install the packaged exporter
+      ansible.builtin.apt:
+        name: prometheus-node-exporter
+        state: present
+        update_cache: true
+        cache_valid_time: 3600
+
+    - name: Listen on the management address only
+      ansible.builtin.copy:
+        dest: /etc/default/prometheus-node-exporter
+        owner: root
+        group: root
+        mode: "0644"
+        content: |
+          # Managed by Ansible
+          ARGS="--web.listen-address={{ ansible_host }}:9100"
+      notify: Restart Node Exporter
+
+    - name: Allow Prometheus to scrape this node
+      community.general.ufw:
+        rule: allow
+        proto: tcp
+        port: "9100"
+        from_ip: "{{ prometheus_address }}"
+
+    - name: Start Node Exporter
+      ansible.builtin.systemd_service:
+        name: prometheus-node-exporter
+        state: started
+        enabled: true

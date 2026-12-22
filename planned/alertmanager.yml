@@ -1,0 +1,18 @@
+route:
+  receiver: lab
+  group_by: [alertname, node]
+  group_wait: 30s
+  group_interval: 5m
+  repeat_interval: 4h
+
+receivers:
+  - name: lab
+    webhook_configs:
+      # A local listener. Keep real webhook URLs out of Git.
+      - url: http://127.0.0.1:5001/alerts
+
+inhibit_rules:
+  # When a node is down, its other warnings add nothing.
+  - source_matchers: [alertname = NodeDown]
+    target_matchers: [severity = warning]
+    equal: [node]

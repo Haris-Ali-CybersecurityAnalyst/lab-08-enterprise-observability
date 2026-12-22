@@ -1,0 +1,68 @@
+rule_files:
+  - ../rules/recording.yml
+  - ../rules/alerts.yml
+
+evaluation_interval: 1m
+
+tests:
+  - name: A node that stops answering raises one critical alert
+    interval: 1m
+    input_series:
+      - series: 'up{job="node", node="APP-01", instance="a:9100"}'
+        values: "1 1 0 0 0 0"
+      - series: 'up{job="node", node="APP-02", instance="b:9100"}'
+        values: "1x5"
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: NodeDown
+        exp_alerts: []
+      - eval_time: 4m
+        alertname: NodeDown
+        exp_alerts:
+          - exp_labels: {severity: critical, job: node, node: APP-01, instance: "a:9100"}
+            exp_annotations:
+              summary: APP-01 is not answering scrapes
+              runbook: docs/runbook.md#nodedown
+
+  - name: CPU utilisation is derived from idle time
+    interval: 1m
+    input_series:
+      - series: 'node_cpu_seconds_total{node="APP-01", role="app", cpu="0", mode="idle"}'
+        values: "0+6x30"
+    promql_expr_test:
+      - expr: round(node:cpu_utilisation:ratio_rate5m * 100)
+        eval_time: 10m
+        exp_samples:
+          - labels: '{node="APP-01", role="app"}'
+            value: 90
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: NodeCpuHigh
+        exp_alerts: []
+      - eval_time: 25m
+        alertname: NodeCpuHigh
+        exp_alerts:
+          - exp_labels: {severity: warning, node: APP-01, role: app}
+            exp_annotations:
+              summary: APP-01 CPU is at 90%
+              runbook: docs/runbook.md#nodecpuhigh
+
+  - name: Disk alert needs both high use and a filling trend
+    interval: 5m
+    input_series:
+      - series: 'node_filesystem_size_bytes{node="APP-01", instance="a:9100", mountpoint="/", fstype="ext4"}'
+        values: "1000x100"
+      - series: 'node_filesystem_avail_bytes{node="APP-01", instance="a:9100", mountpoint="/", fstype="ext4"}'
+        values: "290-1x100"
+      - series: 'node_filesystem_size_bytes{node="APP-02", instance="b:9100", mountpoint="/", fstype="ext4"}'
+        values: "1000x100"
+      - series: 'node_filesystem_avail_bytes{node="APP-02", instance="b:9100", mountpoint="/", fstype="ext4"}'
+        values: "200x100"
+    alert_rule_test:
+      - eval_time: 7h
+        alertname: NodeDiskWillFill
+        exp_alerts:
+          - exp_labels: {severity: warning, node: APP-01, instance: "a:9100", mountpoint: /, fstype: ext4}
+            exp_annotations:
+              summary: APP-01 / is likely to fill within 24 hours
+              runbook: docs/runbook.md#nodediskwillfill

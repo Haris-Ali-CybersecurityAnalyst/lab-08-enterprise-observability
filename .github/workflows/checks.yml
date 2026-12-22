@@ -1,0 +1,39 @@
+name: checks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+
+      - name: Install Prometheus tools
+        env:
+          PROMETHEUS: 3.5.0
+          ALERTMANAGER: 0.28.1
+        run: |
+          base=https://github.com/prometheus
+          curl -fsSL "$base/prometheus/releases/download/v$PROMETHEUS/prometheus-$PROMETHEUS.linux-amd64.tar.gz" | tar xz
+          curl -fsSL "$base/alertmanager/releases/download/v$ALERTMANAGER/alertmanager-$ALERTMANAGER.linux-amd64.tar.gz" | tar xz
+          sudo mv prometheus-*/promtool alertmanager-*/amtool /usr/local/bin/
+      - run: promtool check config prometheus/prometheus.yml
+      - run: promtool test rules prometheus/tests/alerts.test.yml
+      - name: Check the drafts
+        run: |
+          promtool check config planned/scrape-jobs.yml
+          amtool check-config planned/alertmanager.yml
+      - run: pip install ansible ansible-lint ruff
+      - run: ruff check .
+      - run: ansible-lint ansible
